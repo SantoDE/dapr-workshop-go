@@ -1,0 +1,31 @@
+version: 1
+common:
+  resourcesPath: ./resources
+  # Uncomment the following line if you are running Consul for service naming resolution
+  # configFilePath: ./resources/config/config.yaml
+apps:
+  - appDirPath: ./pizza-order/
+    appID: pizza-order
+    appPort: 8001
+    daprHTTPPort: 3501
+    command: ["go", "run", "."]
+  - appDirPath: ./pizza-storefront/
+    appID: pizza-storefront
+    daprHTTPPort: 3502
+    appPort: 8002
+    command: ["go", "run", "."]
+  - appDirPath: ./pizza-kitchen/
+    appID: pizza-kitchen
+    appPort: 8003
+    daprHTTPPort: 3503
+    command: ["go", "run", "."]
+  - appDirPath: ./pizza-delivery/
+    appID: pizza-delivery
+    appPort: 8004
+    daprHTTPPort: 3504
+    command: ["go", "run", "."]
+  - appDirPath: ./pizza-workflow/
+    appID: pizza-workflow
+    appPort: 8005
+    daprHTTPPort: 3505
+    command: ["go", "run", "."]
