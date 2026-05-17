@@ -17,6 +17,8 @@ const (
 	daprPubSubTopic = "orders"
 )
 
+var daprClient dapr.Client
+
 type Customer struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
@@ -38,6 +40,13 @@ type stage struct {
 }
 
 func main() {
+	var err error
+	daprClient, err = dapr.NewClient()
+	if err != nil {
+		log.Fatalf("Failed to create Dapr client: %v", err)
+	}
+	defer daprClient.Close()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /cook", startCooking)
 
@@ -56,18 +65,11 @@ func cookPizza(orderData *OrderData) error {
 		{"quality_check", 1 * time.Second},
 	}
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		return fmt.Errorf("failed to create dapr client: %w", err)
-	}
-	defer client.Close()
-
 	for _, s := range stages {
 		orderData.Status = "cooking_" + s.name
 		log.Printf("Order %s - %s", orderData.OrderID, s.name)
 
-		// Publish status update to the message broker
-		if err := client.PublishEvent(
+		if err := daprClient.PublishEvent(
 			context.Background(),
 			daprPubSubName,
 			daprPubSubTopic,

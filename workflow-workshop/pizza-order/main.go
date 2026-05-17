@@ -17,6 +17,8 @@ const (
 	daprPubSubTopic = "orders"
 )
 
+var daprClient dapr.Client
+
 type Customer struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
@@ -33,6 +35,13 @@ type OrderData struct {
 }
 
 func main() {
+	var err error
+	daprClient, err = dapr.NewClient()
+	if err != nil {
+		log.Fatalf("Failed to create Dapr client: %v", err)
+	}
+	defer daprClient.Close()
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /orders-sub", ordersSubscription)
@@ -69,19 +78,12 @@ func ordersSubscription(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Received order update for order %s: %s", orderData.OrderID, orderData.Status)
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer client.Close()
-
 	ctx := context.Background()
 	stateKey := fmt.Sprintf("order_%s", orderData.OrderID)
 
 	// Get existing order state and merge with the update
 	existingOrder := OrderData{}
-	state, err := client.GetState(ctx, daprStoreName, stateKey, nil)
+	state, err := daprClient.GetState(ctx, daprStoreName, stateKey, nil)
 	if err == nil && len(state.Value) > 0 {
 		if jsonErr := json.Unmarshal(state.Value, &existingOrder); jsonErr != nil {
 			log.Printf("Warning: could not parse existing state: %v", jsonErr)
@@ -101,7 +103,7 @@ func ordersSubscription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := client.SaveState(ctx, daprStoreName, stateKey, updatedJSON, nil); err != nil {
+	if err := daprClient.SaveState(ctx, daprStoreName, stateKey, updatedJSON, nil); err != nil {
 		log.Printf("Error saving state: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -121,13 +123,6 @@ func createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer client.Close()
-
 	orderJSON, err := json.Marshal(orderData)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -135,7 +130,7 @@ func createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stateKey := fmt.Sprintf("order_%s", orderData.OrderID)
-	if err := client.SaveState(context.Background(), daprStoreName, stateKey, orderJSON, nil); err != nil {
+	if err := daprClient.SaveState(context.Background(), daprStoreName, stateKey, orderJSON, nil); err != nil {
 		log.Printf("Error creating order %s: %v", orderData.OrderID, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -151,15 +146,8 @@ func createOrder(w http.ResponseWriter, r *http.Request) {
 func getOrder(w http.ResponseWriter, r *http.Request) {
 	orderID := r.PathValue("order_id")
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer client.Close()
-
 	stateKey := fmt.Sprintf("order_%s", orderID)
-	state, err := client.GetState(context.Background(), daprStoreName, stateKey, nil)
+	state, err := daprClient.GetState(context.Background(), daprStoreName, stateKey, nil)
 	if err != nil {
 		log.Printf("Error getting order %s: %v", orderID, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -185,15 +173,8 @@ func getOrder(w http.ResponseWriter, r *http.Request) {
 func deleteOrder(w http.ResponseWriter, r *http.Request) {
 	orderID := r.PathValue("order_id")
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer client.Close()
-
 	stateKey := fmt.Sprintf("order_%s", orderID)
-	if err := client.DeleteState(context.Background(), daprStoreName, stateKey, nil); err != nil {
+	if err := daprClient.DeleteState(context.Background(), daprStoreName, stateKey, nil); err != nil {
 		log.Printf("Error deleting order %s: %v", orderID, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -19,6 +19,8 @@ const (
 	daprHTTPPort    = 3502
 )
 
+var daprClient dapr.Client
+
 type Customer struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
@@ -40,6 +42,13 @@ type stage struct {
 }
 
 func main() {
+	var err error
+	daprClient, err = dapr.NewClient()
+	if err != nil {
+		log.Fatalf("Failed to create Dapr client: %v", err)
+	}
+	defer daprClient.Close()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /order", createOrder)
 
@@ -56,18 +65,11 @@ func processOrder(orderData *OrderData) error {
 		{"confirmed", 1 * time.Second},
 	}
 
-	client, err := dapr.NewClient()
-	if err != nil {
-		return fmt.Errorf("failed to create dapr client: %w", err)
-	}
-	defer client.Close()
-
 	for _, s := range stages {
 		orderData.Status = s.name
 		log.Printf("Order %s - %s", orderData.OrderID, s.name)
 
-		// Publish status update to the message broker
-		if err := client.PublishEvent(
+		if err := daprClient.PublishEvent(
 			context.Background(),
 			daprPubSubName,
 			daprPubSubTopic,
@@ -80,12 +82,10 @@ func processOrder(orderData *OrderData) error {
 		time.Sleep(s.duration)
 	}
 
-	// Call pizza-kitchen via Dapr service invocation
 	if err := invokeService("pizza-kitchen", "cook", orderData); err != nil {
 		return fmt.Errorf("failed to call pizza-kitchen: %w", err)
 	}
 
-	// Call pizza-delivery via Dapr service invocation
 	if err := invokeService("pizza-delivery", "deliver", orderData); err != nil {
 		return fmt.Errorf("failed to call pizza-delivery: %w", err)
 	}
